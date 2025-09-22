@@ -44,11 +44,19 @@ def create_french_tech_report(context: OpExecutionContext, dbt: DbtCliResource) 
 
     # Get Snowflake connection parameters from environment
     import os
+    from pathlib import Path
 
+    # Use key pair authentication with relative path from project root
+    # Current file is in dagster-demo/src/dagster_demo/defs/assets/
+    # We need to go up to project root and then to .ssh/snowflake/
+    current_file = Path(__file__)
+    project_root = current_file.parent.parent.parent.parent.parent  # Go up 5 levels
+    private_key_path = project_root / ".ssh" / "snowflake" / "rsa_key.p8"
+    
     snowflake_config = {
         "account": os.getenv("SNOWFLAKE_ACCOUNT"),
         "user": os.getenv("SNOWFLAKE_USER"),
-        "password": os.getenv("SNOWFLAKE_PASSWORD"),
+        "private_key_file": str(private_key_path),
         "role": os.getenv("SNOWFLAKE_ROLE"),
         "database": os.getenv("SNOWFLAKE_DATABASE"),
         "warehouse": os.getenv("SNOWFLAKE_WAREHOUSE"),
