@@ -37,3 +37,5 @@ data/*
 fixed_code/
 
 **/*.p8
+
+!french_tech_companies_report_example.html
