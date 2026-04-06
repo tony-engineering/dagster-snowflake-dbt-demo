@@ -2,96 +2,110 @@
 
 [![Dagger CI](https://github.com/tony-engineering/dagster-snowflake-dbt-demo/actions/workflows/dagger-ci.yml/badge.svg)](https://github.com/tony-engineering/dagster-snowflake-dbt-demo/actions/workflows/dagger-ci.yml)
 
-A modern data stack demonstration showcasing orchestration, transformation, and cloud data warehousing integration.
+Demo repository for a small modern data stack:
 
-## What This Project Does
-
-This project demonstrates a complete data pipeline using industry-standard tools:
-
-- **🎯 Dagster**: Orchestrates data workflows and manages asset dependencies
-- **🔄 dbt**: Transforms raw data into analytics-ready models using SQL
-- **❄️ Snowflake**: Provides scalable cloud data warehouse for storage and compute
+- `dbt_demo` defines SQL models over Snowflake data
+- `dagster-demo` exposes those dbt models as Dagster assets and orchestrates runs
+- GitHub Actions runs a Dagger-based CI pipeline to validate the repo
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    sf[(Snowflake source data)]
+
+    subgraph dbt["dbt project: dbt_demo"]
+        stg_base["stg_french_data_companies"]
+        stg_year["stg_french_companies_by_year<br/>(yearly partitioned model)"]
+        summary["french_tech_companies_summary"]
+        stg_base --> stg_year
+        stg_year --> summary
+    end
+
+    subgraph dagster["Dagster project: dagster-demo"]
+        orchestration["Dagster orchestration"]
+        yearly["Yearly partitioned dbt asset"]
+        summary_asset["Summary dbt asset"]
+        report["create_french_tech_report asset"]
+        orchestration --> yearly
+        orchestration --> summary_asset
+        yearly --> summary_asset
+        orchestration --> report
+    end
+
+    subgraph ci["Validation"]
+        gha["GitHub Actions"]
+        dagger["Dagger CI pipeline"]
+        gha --> dagger
+    end
+
+    sf --> stg_base
+    stg_year --> yearly
+    summary --> summary_asset
+    stg_base --> report
+    summary --> report
+    dagger --> orchestration
+    dagger --> stg_base
 ```
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│   Dagster   │───▶│     dbt     │───▶│  Snowflake  │
-│ (Orchestration) │ │ (Transform) │    │ (Warehouse) │
-│             │    │             │    │             │
-│ - Asset mgmt│    │ - SQL models│    │ - Storage   │
-│ - Scheduling│    │ - Tests     │    │ - Compute   │
-│ - Monitoring│    │ - Docs      │    │ - Scaling   │
-└─────────────┘    └─────────────┘    └─────────────┘
+
+## Repository Layout
+
+```text
+.
+├── dagster-demo/          # Dagster code location, assets, tests, packaging
+│   ├── src/dagster_demo/
+│   └── tests/
+├── dbt_demo/              # dbt project: models, macros, seeds, profiles
+├── .dagger/               # Dagger pipeline source used by CI
+├── .github/workflows/     # GitHub Actions workflow definitions
+├── reports/               # Example generated report output
+├── scripts/               # Local helper scripts for CI steps
+└── GH_CODESPACES.md       # Codespaces notes
 ```
+
+## How It Works
+
+1. Snowflake provides the source data used by the dbt project.
+2. `dbt_demo` builds standard staging models plus the yearly-partitioned `stg_french_companies_by_year` model and the `french_tech_companies_summary` model.
+3. `dagster-demo` loads dbt assets into Dagster, including the partitioned yearly asset and the summary asset.
+4. The `create_french_tech_report` asset depends on `stg_french_data_companies` and `french_tech_companies_summary` and writes an HTML report.
+5. GitHub Actions runs the Dagger pipeline to lint, test, validate Dagster definitions, compile dbt, and run security checks.
 
 ## Getting Started
 
-### GitHub Codespaces (Recommended)
+### GitHub Codespaces
 
-🚀 **One-click development environment**: Open in [GitHub Codespaces](https://github.com/codespaces) for zero-setup development.
+Open the repository in [GitHub Codespaces](https://codespaces.new/tony-engineering/dagster-snowflake-dbt-demo).
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/tony-engineering/dagster-snowflake-dbt-demo)
-
-See [GH_CODESPACES.md](./GH_CODESPACES.md) for complete Codespaces documentation.
-
-## Project Structure
-
-```
-dagster-snowflake-dbt-demo/
-├── dagster-demo/          # Orchestration layer
-│   └── dagster_demo/      # Dagster assets and jobs
-├── dbt_demo/              # Data transformation layer
-│   ├── models/            # SQL transformation models
-│   └── dbt_project.yml    # dbt configuration
-└── venv/                  # Python virtual environment
-```
+See [GH_CODESPACES.md](./GH_CODESPACES.md) for the repo-specific setup notes.
 
 ### Local Development
 
-1. **Setup Environment**: Activate the Python virtual environment
-2. **Configure Connections**: Ensure Snowflake credentials are properly configured
-3. **Run Pipeline**: Execute data workflows through Dagster UI or CLI
-4. **View Results**: Monitor pipeline execution and inspect transformed data
+Prerequisites:
 
+- Python 3.9 to 3.13
+- dbt profile configuration in [`dbt_demo/profiles.yml`](./dbt_demo/profiles.yml)
+- Snowflake credentials via environment variables for the `prod` target
 
-## Key Features
+Typical workflow:
 
-- **Unified Orchestration**: Dagster manages the entire data pipeline lifecycle
-- **SQL-First Transformations**: dbt enables analytics engineers to build reliable data models
-- **Cloud-Native**: Leverages Snowflake's elastic compute and storage
-- **Data Quality**: Built-in testing and validation at every step
-- **Observability**: Comprehensive monitoring and lineage tracking
-- **Automated CI/CD**: Dagger-powered continuous integration with comprehensive testing
+```bash
+cd dagster-demo
+pip install -e .
 
-## CI/CD Pipeline
+cd ../dbt_demo
+dbt parse --profiles-dir .
 
-This project includes a robust CI/CD pipeline powered by Dagger that runs on every push and pull request:
+cd ../dagster-demo
+dagster dev
+```
 
-- **🔍 Code Linting**: Black, Ruff, and isort for code quality
-- **🧪 Testing**: Pytest for unit and integration tests
-- **✅ Dagster Validation**: Ensures all assets and definitions load correctly
-- **🔨 dbt Validation**: Validates SQL models and compilation
-- **🛡️ Security Scanning**: Safety and Bandit for dependency and code security
+## CI
 
-The CI pipeline uses an in-memory DuckDB database for dbt validation, requiring no external dependencies.
+The workflow in [`.github/workflows/dagger-ci.yml`](./.github/workflows/dagger-ci.yml) calls the Dagger module in [`.dagger/src/dagster_demo/main.py`](./.dagger/src/dagster_demo/main.py) to run:
 
-## Use Cases
-
-This pattern is ideal for:
-- **Analytics Engineering**: Building reliable data models for BI and reporting
-- **Data Pipeline Automation**: Scheduling and monitoring data workflows
-- **Data Quality Assurance**: Implementing tests and checks throughout the pipeline
-- **Team Collaboration**: Enabling data teams to work with familiar SQL-based tools
-
-## Technologies
-
-- **Python 3.13+**: Runtime environment
-- **Dagster**: Data orchestration platform
-- **dbt**: Data transformation framework
-- **Snowflake**: Cloud data platform
-- **SQL**: Primary transformation language
-
----
-
-*This demo showcases modern data engineering practices using open-source orchestration with enterprise-grade data infrastructure.*
+- linting (`ruff`, `black`, `isort`)
+- Dagster tests
+- Dagster definition validation
+- dbt parse/compile validation
+- security scanning (`safety`, `bandit`)
